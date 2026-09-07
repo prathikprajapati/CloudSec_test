@@ -1,0 +1,34 @@
+# Vulnerability: SQL Injection in user input
+- Scenario: User input directly concatenated into SQL query
+- Description: 'admin' OR '1'='1' bypasses authentication
+- Severity: CRITICAL
+- Fix: Parameterized queries with prepared statements
+- Status: RESOLVED
+
+# Vulnerability: Cross-Site Scripting (XSS) in response
+- Scenario: User-controlled data reflected without escaping
+- Description: <script>alert('XSS')</script> executed in browser
+- Severity: HIGH
+- Fix: HTML entity encoding in all user-facing outputs
+- Status: RESOLVED
+
+# Vulnerability: Broken Access Control - IDOR
+- Scenario: User ID used directly in authorization check
+- Description: Changing user ID in URL grants elevated privileges
+- Severity: CRITICAL
+- Fix: Always validate against authenticated user context
+- Status: RESOLVED
+
+# Vulnerability: Command Injection
+- Scenario: Filename parameter passed to system shell
+- Description: rm -rf / when filename contains ; rm -rf /
+- Severity: CRITICAL
+- Fix: Whitelist allowed characters, use subprocess with args list
+- Status: RESOLVED
+
+# Vulnerability: Information Leakage via Error Messages
+- Scenario: Stack trace exposed in error response
+- Description: Detailed internal error messages shown to users
+- Severity: MEDIUM
+- Fix: Generic error messages in production
+- Status: RESOLVED

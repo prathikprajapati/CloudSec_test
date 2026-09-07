@@ -1,0 +1,29 @@
+# Edge Case: Large file upload causing disk exhaustion
+- Scenario: Uploading a 5GB file triggers disk quota exceeded
+- Expected: Proper error handling with cleanup
+- Status: PASS
+
+# Edge Case: Negative integer overflow in calculation
+- Scenario: Math operation with INT_MIN causes wrap-around
+- Expected: Overflow detection and safe fallback
+- Status: PASS
+
+# Edge Case: Timezone-aware datetime parsing failure
+- Scenario: Invalid timezone string in ISO 8601 format
+- Expected: Graceful fallback to UTC
+- Status: PASS
+
+# Edge Case: Circular reference in object graph
+- Scenario: Self-referencing object in JSON structure
+- Expected: Cycle detection and prevention
+- Status: PASS
+
+# Edge Case: Unicode normalization issues
+- Scenario: Mixed ASCII/Unicode characters cause comparison failures
+- Expected: Proper Unicode normalization (NFKC)
+- Status: PASS
+
+# Edge Case: Missing required fields in nested objects
+- Scenario: Partial object submission with required fields absent
+- Expected: Validation error with specific field list
+- Status: PASS

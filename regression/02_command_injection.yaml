@@ -1,0 +1,19 @@
+# Regression: Rate limiting bypass
+- Scenario: Client sends 1500 requests/second (threshold: 1000)
+- Expected: Proper rate limiting with 429 response
+- Status: PASS
+
+# Regression: Input sanitization for command injection
+- Scenario: Malicious command in filename parameter
+- Expected: Safe command execution with whitelist validation
+- Status: PASS
+
+# Regression: Connection pool exhaustion
+- Scenario: Database connection pool exhausted under load
+- Expected: Automatic reconnection with retry logic
+- Status: PASS
+
+# Regression: Cache stampede on hot key
+- Scenario: High traffic hits rarely cached resource simultaneously
+- Expected: Distributed lock prevents thundering herd
+- Status: PASS

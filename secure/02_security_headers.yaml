@@ -1,0 +1,19 @@
+# Secure: Secure headers implementation
+- Scenario: Missing Content-Security-Policy header
+- Expected: Auto-injection of CSP header
+- Status: PASS
+
+# Secure: HTTP Strict Transport Security (HSTS)
+- Scenario: HTTPS connection without HSTS header
+- Expected: Warning when connecting over HTTP
+- Status: PASS
+
+# Secure: X-Frame-Options protection
+- Scenario: Attempted clickjacking via iframe
+- Expected: Blocked by X-Frame-Options header
+- Status: PASS
+
+# Secure: CORS misconfiguration
+- Scenario: Overly permissive CORS allowing any origin
+- Expected: Restricted origins only
+- Status: PASS

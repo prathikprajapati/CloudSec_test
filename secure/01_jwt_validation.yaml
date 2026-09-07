@@ -1,0 +1,24 @@
+# Secure: JWT token with expired signature
+- Scenario: JWT with invalid signature is rejected
+- Expected: Immediate rejection without decoding
+- Status: PASS
+
+# Secure: JWT with tampered payload
+- Scenario: Modified token payload (tampering)
+- Expected: Signature verification fails, token rejected
+- Status: PASS
+
+# Secure: Refresh token rotation
+- Scenario: Old refresh token used after expiry
+- Expected: Automatic revocation and new token issuance
+- Status: PASS
+
+# Secure: Password strength enforcement
+- Scenario: Weak password (low entropy) submitted
+- Expected: Validation error with strength requirements
+- Status: PASS
+
+# Secure: Brute force protection on login
+- Scenario: Excessive failed login attempts
+- Expected: Account lockout after N attempts
+- Status: PASS
