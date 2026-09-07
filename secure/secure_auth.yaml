@@ -1,0 +1,18 @@
+# Secure authentication flow
+# Endpoint: /api/v2/auth/login
+# Payload: Strong credentials with proper validation
+# Security controls: Rate limiting, input sanitization, password strength enforcement
+
+post /api/v2/auth/login {
+  method: POST
+  path: /api/v2/auth/login
+  body: {
+    username: "secure_user"
+    password: "SuperSecretPass!@#123"
+  }
+  success: true
+  error: false
+}
+
+# Expected: 200 OK with validated JWT token
+# Security: Input validation, rate limiting, secure headers

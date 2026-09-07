@@ -1,0 +1,18 @@
+# Attack scenario: Brute Force Password Guessing
+# Target: Login endpoint with weak password policy
+# Description: Demonstrates brute force attack on authentication endpoint
+# Vulnerability: Lack of rate limiting and excessive error messages
+
+post /api/v2/auth/login {
+  method: POST
+  path: /api/v2/auth/login
+  body: {
+    username: "admin"
+    password: "weakpassword123"
+  }
+  success: true
+  error: true
+}
+
+# Expected outcome: Successful login with weak credentials
+# Actual vulnerability: No rate limiting, verbose error messages reveal usernames

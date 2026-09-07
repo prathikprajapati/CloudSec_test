@@ -1,0 +1,17 @@
+# Regression test: Valid login with correct credentials
+# Endpoint: /api/v2/auth/login
+# Payload: Valid credentials
+# Expected: Successful authentication
+
+post /api/v2/auth/login {
+  method: POST
+  path: /api/v2/auth/login
+  body: {
+    username: "valid_user"
+    password: "strongPassword123!"
+  }
+  success: true
+  error: false
+}
+
+# Expected: 200 OK with JWT token
