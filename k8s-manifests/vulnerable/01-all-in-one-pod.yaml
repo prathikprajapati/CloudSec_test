@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vulnerable-apps
+  labels:
+    # Missing pod-security.kubernetes.io/enforce label - triggers K8S-PSA-01
+    # Missing network-policy label - triggers K8S-NETPOL-01
+    app: vulnerable
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vulnerable-pod
+  namespace: vulnerable-apps
+spec:
+  # Triggers K8S-HOST-NET, K8S-HOST-PID, K8S-HOST-IPC
+  hostNetwork: true
+  hostPID: true
+  hostIPC: true
+  # Triggers K8S-PSS-06
+  shareProcessNamespace: true
+  # Default ServiceAccount used - triggers CIS-5.1.2 (automountServiceAccountToken)
+  automountServiceAccountToken: true
+  containers:
+    - name: app
+      # Triggers CIS-4.3.1 (unpinned), NSA-K8s-12 (latest tag), CIS-5.7.1 (imagePullPolicy not Always)
+      image: nginx:latest
+      imagePullPolicy: IfNotPresent
+      # Triggers CIS-5.2.1 (privileged)
+      securityContext:
+        privileged: true
+        # Triggers CIS-5.2.6 (runAsNonRoot), K8S-RUNASUSER-ZERO (explicit root)
+        runAsUser: 0
+        runAsNonRoot: false
+        # Triggers CIS-5.2.5 (readOnlyRootFilesystem)
+        readOnlyRootFilesystem: false
+        # Triggers CIS-5.2.7 (allowPrivilegeEscalation)
+        allowPrivilegeEscalation: true
+        # Triggers CIS-5.2.4 (default capabilities), NSA-K8s-03 (dangerous capabilities)
+        capabilities:
+          add: ["SYS_ADMIN", "NET_ADMIN"]
+          # Not dropping ALL - triggers CIS-5.2.4
+        # Triggers NSA-K8s-04 (no seccomp profile)
+      # Triggers CIS-5.4.1 (secrets in env)
+      env:
+        - name: API_KEY
+          value: "sk-live-abcdef123456"
+        - name: DB_PASSWORD
+          value: "supersecret123"
+        # Triggers BP-LOG (verbose logging)
+        - name: LOG_LEVEL
+          value: "debug"
+      # Triggers NSA-K8s-02 (no resource limits), NSA-K8s-15 (no resource requests)
+      # No resources section at all
+      # Triggers CIS-5.6.1 (missing probes)
+      # No livenessProbe or readinessProbe
+      # Triggers CIS-5.2.3 (hostPort)
+      ports:
+        - containerPort: 8080
+          hostPort: 8080
+  # Triggers NSA-K8s-13 (HostPath volume)
+  volumes:
+    - name: host-data
+      hostPath:
+        path: /var/lib/data
+        type: Directory

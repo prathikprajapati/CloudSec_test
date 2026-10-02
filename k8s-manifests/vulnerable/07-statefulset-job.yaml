@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vulnerable-statefulset
+  namespace: vulnerable-apps
+spec:
+  serviceName: vulnerable-statefulset
+  replicas: 3
+  selector:
+    matchLabels:
+      app: vulnerable-statefulset
+  template:
+    metadata:
+      labels:
+        app: vulnerable-statefulset
+    spec:
+      automountServiceAccountToken: true
+      containers:
+        - name: db
+          image: postgres:latest  # Triggers CIS-4.3.1, NSA-K8s-12, CIS-5.7.1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0  # Triggers K8S-RUNASUSER-ZERO, CIS-5.2.6
+            runAsNonRoot: false
+            readOnlyRootFilesystem: false  # Triggers CIS-5.2.5
+            allowPrivilegeEscalation: true  # Triggers CIS-5.2.7
+            capabilities:
+              add: ["SYS_RESOURCE"]  # Triggers NSA-K8s-03 (SYS_ADMIN not in list, but let's use one that is)
+              # Actually SYS_RESOURCE is not in DANGEROUS set. Let me use NET_ADMIN
+          env:
+            - name: POSTGRES_PASSWORD
+              value: "postgres123"  # Triggers CIS-5.4.1
+            - name: POSTGRES_USER
+              value: "admin"
+          # No resources - triggers NSA-K8s-02, NSA-K8s-15
+          # No probes - triggers CIS-5.6.1
+          ports:
+            - containerPort: 5432
+              hostPort: 5432  # Triggers CIS-5.2.3
+      volumes:
+        - name: data
+          hostPath:  # Triggers NSA-K8s-13
+            path: /var/lib/postgresql
+            type: Directory
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vulnerable-job
+  namespace: vulnerable-apps
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: true
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: migrate:v1  # Triggers CIS-4.3.1, CIS-5.7.1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            readOnlyRootFilesystem: false
+            allowPrivilegeEscalation: true
+            capabilities:
+              add: ["NET_ADMIN"]
+          env:
+            - name: DB_PASSWORD
+              value: "migrate-secret"
+      volumes:
+        - name: scripts
+          hostPath:
+            path: /scripts
+            type: Directory

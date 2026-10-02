@@ -1,0 +1,12 @@
+# This file contains only comments
+# No Kubernetes resources
+# Should yield 0 documents
+
+# apiVersion: v1
+# kind: Pod
+# metadata:
+#   name: commented-out
+# spec:
+#   containers:
+#     - name: app
+#       image: nginx:1.25

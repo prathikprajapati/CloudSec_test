@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vulnerable-deployment
+  namespace: vulnerable-apps
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vulnerable-deployment
+  template:
+    metadata:
+      labels:
+        app: vulnerable-deployment
+    spec:
+      # Triggers CIS-5.1.2 (automountServiceAccountToken) - using default SA
+      automountServiceAccountToken: true
+      # No serviceAccountName set
+      containers:
+        - name: app
+          # Triggers CIS-4.3.1 (unpinned - no digest, no specific tag), CIS-5.7.1 (not Always)
+          image: myapp:v1.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            # Triggers CIS-5.2.6 (runAsNonRoot not set), K8S-RUNASUSER-ZERO (explicit 0)
+            runAsUser: 0
+            runAsNonRoot: false
+            # Triggers CIS-5.2.5 (readOnlyRootFilesystem)
+            readOnlyRootFilesystem: false
+            # Triggers CIS-5.2.7 (allowPrivilegeEscalation not false)
+            allowPrivilegeEscalation: true
+            # Triggers CIS-5.2.4 (default capabilities), NSA-K8s-03 (dangerous capabilities)
+            capabilities:
+              add: ["NET_RAW", "SYS_PTRACE"]
+            # Triggers NSA-K8s-04 (no seccomp profile)
+          # Triggers CIS-5.4.1 (secrets in env)
+          env:
+            - name: SECRET_TOKEN
+              value: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+            # Triggers BP-LOG (verbose logging via args)
+          args: ["--v=5", "--logtostderr=true"]
+          # Triggers NSA-K8s-02 (no limits), NSA-K8s-15 (no requests)
+          # Triggers CIS-5.6.1 (no probes)
+          # Triggers CIS-5.2.3 (hostPort)
+          ports:
+            - containerPort: 80
+              hostPort: 8080
+      # Triggers NSA-K8s-13 (HostPath volume)
+      volumes:
+        - name: config
+          hostPath:
+            path: /etc/config
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vulnerable-service
+  namespace: vulnerable-apps
+spec:
+  type: NodePort  # Triggers NSA-K8s-11 (public service exposure)
+  ports:
+    - port: 80
+      targetPort: 8080
+      nodePort: 30080
+  selector:
+    app: vulnerable-deployment

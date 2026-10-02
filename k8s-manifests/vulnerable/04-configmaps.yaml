@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: insecure-config
+  namespace: vulnerable-apps
+data:
+  # Triggers CIS-4.4.5 (secret-like key in ConfigMap)
+  api_key: "sk-live-abcdef1234567890"
+  database_password: "supersecret123"
+  # Regular config (should not trigger)
+  log_format: "json"
+  feature_flag: "enabled"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: configmap-referenced-in-env
+  namespace: vulnerable-apps
+data:
+  # Triggers CIS-5.4.3 (ConfigMap referenced in env)
+  db_url: "postgres://user:pass@db:5432/app"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: configmap-consumer
+  namespace: vulnerable-apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: configmap-consumer
+  template:
+    metadata:
+      labels:
+        app: configmap-consumer
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: app
+          image: nginx:1.25
+          # Triggers CIS-5.4.3 (ConfigMap referenced in env via valueFrom)
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: configmap-referenced-in-env
+                  key: db_url
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+          imagePullPolicy: Always

@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: secure-apps
+  labels:
+    # Triggers no K8S-PSA-01 - has enforce label
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    # Triggers no K8S-NETPOL-01 - has network-policy label
+    network-policy: "true"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: secure-pod
+  namespace: secure-apps
+spec:
+  # No host namespaces - avoids K8S-HOST-NET, K8S-HOST-PID, K8S-HOST-IPC
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  # No shared process namespace - avoids K8S-PSS-06
+  shareProcessNamespace: false
+  # Disable automount - avoids CIS-5.1.2
+  automountServiceAccountToken: false
+  # Use dedicated ServiceAccount
+  serviceAccountName: secure-sa
+  containers:
+    - name: app
+      # Pinned image with digest - avoids CIS-4.3.1, NSA-K8s-12, CIS-5.7.1
+      image: nginx@sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890
+      imagePullPolicy: Always
+      securityContext:
+        # No privileged - avoids CIS-5.2.1
+        privileged: false
+        # Run as non-root - avoids CIS-5.2.6, K8S-RUNASUSER-ZERO
+        runAsNonRoot: true
+        runAsUser: 1000
+        # Read-only rootfs - avoids CIS-5.2.5
+        readOnlyRootFilesystem: true
+        # No privilege escalation - avoids CIS-5.2.7
+        allowPrivilegeEscalation: false
+        # Drop all capabilities - avoids CIS-5.2.4, NSA-K8s-03
+        capabilities:
+          drop: ["ALL"]
+        # Seccomp profile - avoids NSA-K8s-04
+        seccompProfile:
+          type: RuntimeDefault
+      # No secrets in env - avoids CIS-5.4.1
+      # Use secrets via secretKeyRef instead
+      env:
+        - name: LOG_LEVEL
+          value: "info"  # Not debug/trace/verbose - avoids BP-LOG
+      # Resource limits and requests - avoids NSA-K8s-02, NSA-K8s-15
+      resources:
+        limits:
+          cpu: "500m"
+          memory: "256Mi"
+        requests:
+          cpu: "100m"
+          memory: "64Mi"
+      # Probes - avoids CIS-5.6.1
+      livenessProbe:
+        httpGet:
+          path: /healthz
+          port: 8080
+        initialDelaySeconds: 10
+        periodSeconds: 10
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: 8080
+        initialDelaySeconds: 5
+        periodSeconds: 5
+      # No hostPort - avoids CIS-5.2.3
+      ports:
+        - containerPort: 8080
+  # No HostPath volumes - avoids NSA-K8s-13
+  volumes:
+    - name: config
+      emptyDir: {}
+    - name: data
+      persistentVolumeClaim:
+        claimName: secure-pvc
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: secure-sa
+  namespace: secure-apps

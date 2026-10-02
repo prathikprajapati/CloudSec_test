@@ -1,0 +1,155 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: secure-cronjob
+  namespace: secure-apps
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: false
+          serviceAccountName: secure-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              # Pinned image - avoids CIS-4.3.1, NSA-K8s-12, CIS-5.7.1, CIS-5.7.3
+              image: backup-tool@sha256:1111111111111111111111111111111111111111111111111111111111111111
+              imagePullPolicy: Always
+              securityContext:
+                privileged: false  # Avoids CIS-5.2.1
+                runAsNonRoot: true  # Avoids CIS-5.2.6, K8S-RUNASUSER-ZERO
+                runAsUser: 1000
+                readOnlyRootFilesystem: true  # Avoids CIS-5.2.5
+                allowPrivilegeEscalation: false  # Avoids CIS-5.2.7
+                capabilities:
+                  drop: ["ALL"]  # Avoids CIS-5.2.4, NSA-K8s-03
+                seccompProfile:
+                  type: RuntimeDefault  # Avoids NSA-K8s-04
+              # Secrets via secretKeyRef - avoids CIS-5.4.1
+              env:
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-secrets
+                      key: aws_secret
+              # Resources - avoids NSA-K8s-02, NSA-K8s-15
+              resources:
+                limits:
+                  cpu: "500m"
+                  memory: "256Mi"
+                requests:
+                  cpu: "100m"
+                  memory: "64Mi"
+              # Probes - avoids CIS-5.6.1
+              livenessProbe:
+                exec:
+                  command: ["/healthcheck"]
+                initialDelaySeconds: 5
+              readinessProbe:
+                exec:
+                  command: ["/readycheck"]
+                initialDelaySeconds: 2
+              # No verbose logging - avoids BP-LOG
+              args: ["--log-level=info"]
+          # No HostPath volumes - avoids NSA-K8s-13
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: backup-pvc
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-secrets
+  namespace: secure-apps
+type: Opaque
+stringData:
+  aws_secret: "supersecret"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: secure-daemonset
+  namespace: secure-apps
+spec:
+  selector:
+    matchLabels:
+      app: secure-daemonset
+  template:
+    metadata:
+      labels:
+        app: secure-daemonset
+    spec:
+      # No host namespaces - avoids K8S-HOST-NET, K8S-HOST-PID, K8S-HOST-IPC
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      # No shared process namespace - avoids K8S-PSS-06
+      shareProcessNamespace: false
+      automountServiceAccountToken: false
+      serviceAccountName: secure-sa
+      containers:
+        - name: agent
+          image: monitoring-agent@sha256:2222222222222222222222222222222222222222222222222222222222222222
+          imagePullPolicy: Always
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: LICENSE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secrets
+                  key: license
+          # No verbose logging
+          args: ["--log-level=warn"]
+          resources:
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9090
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 9090
+          # No hostPort - avoids CIS-5.2.3
+          ports:
+            - containerPort: 9090
+      volumes:
+        - name: config
+          configMap:
+            name: agent-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-config
+  namespace: secure-apps
+data:
+  config.yaml: |
+    log_level: warn
+    interval: 60
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agent-secrets
+  namespace: secure-apps
+type: Opaque
+stringData:
+  license: "license-key"

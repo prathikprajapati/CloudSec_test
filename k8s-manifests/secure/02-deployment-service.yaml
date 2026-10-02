@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secure-deployment
+  namespace: secure-apps
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: secure-deployment
+  template:
+    metadata:
+      labels:
+        app: secure-deployment
+    spec:
+      # Disable automount - avoids CIS-5.1.2
+      automountServiceAccountToken: false
+      # Use dedicated ServiceAccount
+      serviceAccountName: secure-sa
+      containers:
+        - name: app
+          # Pinned image - avoids CIS-4.3.1, NSA-K8s-12, CIS-5.7.1
+          image: myapp@sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321
+          imagePullPolicy: Always
+          securityContext:
+            runAsNonRoot: true  # Avoids CIS-5.2.6
+            runAsUser: 1000     # Avoids K8S-RUNASUSER-ZERO
+            readOnlyRootFilesystem: true  # Avoids CIS-5.2.5
+            allowPrivilegeEscalation: false  # Avoids CIS-5.2.7
+            capabilities:
+              drop: ["ALL"]  # Avoids CIS-5.2.4, NSA-K8s-03
+            seccompProfile:
+              type: RuntimeDefault  # Avoids NSA-K8s-04
+          # No secrets in env - avoids CIS-5.4.1
+          env:
+            - name: LOG_LEVEL
+              value: "warn"  # Not verbose - avoids BP-LOG
+          # Resources - avoids NSA-K8s-02, NSA-K8s-15
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+          # Probes - avoids CIS-5.6.1
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+          # No hostPort - avoids CIS-5.2.3
+          ports:
+            - containerPort: 8080
+      # No HostPath volumes - avoids NSA-K8s-13
+      volumes:
+        - name: config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: secure-service
+  namespace: secure-apps
+spec:
+  # ClusterIP (default) - avoids NSA-K8s-11
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 8080
+  selector:
+    app: secure-deployment
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: secure-sa
+  namespace: secure-apps

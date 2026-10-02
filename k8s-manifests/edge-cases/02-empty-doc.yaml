@@ -1,0 +1,13 @@
+# This file contains an empty document followed by a valid one
+---
+# Empty document (just comments)
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: edge-pod-2
+  namespace: edge-cases
+spec:
+  containers:
+    - name: app
+      image: nginx:1.25

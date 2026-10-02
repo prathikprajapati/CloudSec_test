@@ -1,0 +1,174 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: secure-statefulset
+  namespace: secure-apps
+spec:
+  serviceName: secure-statefulset
+  replicas: 3
+  selector:
+    matchLabels:
+      app: secure-statefulset
+  template:
+    metadata:
+      labels:
+        app: secure-statefulset
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: secure-sa
+      containers:
+        - name: db
+          # Pinned image - avoids CIS-4.3.1, NSA-K8s-12, CIS-5.7.1
+          image: postgres@sha256:3333333333333333333333333333333333333333333333333333333333333333
+          imagePullPolicy: Always
+          securityContext:
+            runAsNonRoot: true  # Avoids CIS-5.2.6
+            runAsUser: 999  # Postgres default non-root UID - avoids K8S-RUNASUSER-ZERO
+            readOnlyRootFilesystem: true  # Avoids CIS-5.2.5
+            allowPrivilegeEscalation: false  # Avoids CIS-5.2.7
+            capabilities:
+              drop: ["ALL"]  # Avoids CIS-5.2.4, NSA-K8s-03
+            seccompProfile:
+              type: RuntimeDefault  # Avoids NSA-K8s-04
+          # Secrets via secretKeyRef - avoids CIS-5.4.1
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secrets
+                  key: password
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-secrets
+                  key: username
+          # Resources - avoids NSA-K8s-02, NSA-K8s-15
+          resources:
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+          # Probes - avoids CIS-5.6.1
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          # No hostPort - avoids CIS-5.2.3
+          ports:
+            - containerPort: 5432
+      # No HostPath - avoids NSA-K8s-13
+      volumes:
+        - name: config
+          configMap:
+            name: postgres-config
+  # PVC template uses encrypted storage
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: encrypted-gp3
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+  namespace: secure-apps
+data:
+  postgresql.conf: |
+    max_connections = 100
+    shared_buffers = 256MB
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-secrets
+  namespace: secure-apps
+type: Opaque
+stringData:
+  username: "postgres"
+  password: "securepassword123"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: secure-job
+  namespace: secure-apps
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: secure-sa
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          # Pinned image - avoids CIS-4.3.1, CIS-5.7.1
+          image: migrate@sha256:4444444444444444444444444444444444444444444444444444444444444444
+          imagePullPolicy: Always
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          # Secrets via secretKeyRef
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: migrate-secrets
+                  key: password
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+          # Probes - avoids CIS-5.6.1
+          livenessProbe:
+            exec:
+              command: ["/healthcheck"]
+            initialDelaySeconds: 5
+          readinessProbe:
+            exec:
+              command: ["/readycheck"]
+            initialDelaySeconds: 2
+      # No HostPath volumes
+      volumes:
+        - name: scripts
+          configMap:
+            name: migrate-scripts
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: migrate-scripts
+  namespace: secure-apps
+data:
+  migrate.sh: |
+    #!/bin/sh
+    echo "Running migrations..."
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: migrate-secrets
+  namespace: secure-apps
+type: Opaque
+stringData:
+  password: "migratepassword"

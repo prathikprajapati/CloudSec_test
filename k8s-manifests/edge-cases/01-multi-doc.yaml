@@ -1,0 +1,31 @@
+# Multi-document YAML in one file
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: edge-pod-1
+  namespace: edge-cases
+spec:
+  containers:
+    - name: app
+      image: nginx:1.25
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-service-1
+  namespace: edge-cases
+spec:
+  ports:
+    - port: 80
+      targetPort: 8080
+  selector:
+    app: edge-pod-1
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edge-config-1
+  namespace: edge-cases
+data:
+  key: "value"

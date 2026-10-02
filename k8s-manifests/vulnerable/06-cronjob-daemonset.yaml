@@ -1,0 +1,91 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vulnerable-cronjob
+  namespace: vulnerable-apps
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: true
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              # Triggers CIS-4.3.1 (unpinned), CIS-5.7.1 (not Always), CIS-5.7.3 (Never)
+              image: backup-tool:latest
+              imagePullPolicy: Never
+              securityContext:
+                # Triggers CIS-5.2.1 (privileged)
+                privileged: true
+                # Triggers CIS-5.2.6, K8S-RUNASUSER-ZERO
+                runAsUser: 0
+                runAsNonRoot: false
+                # Triggers CIS-5.2.5
+                readOnlyRootFilesystem: false
+                # Triggers CIS-5.2.7
+                allowPrivilegeEscalation: true
+                # Triggers CIS-5.2.4, NSA-K8s-03
+                capabilities:
+                  add: ["SYS_ADMIN"]
+              # Triggers CIS-5.4.1
+              env:
+                - name: AWS_SECRET_ACCESS_KEY
+                  value: "supersecretkey123"
+              # Triggers NSA-K8s-02, NSA-K8s-15 (no resources)
+              # Triggers CIS-5.6.1 (no probes)
+              # Triggers BP-LOG
+              args: ["--verbose", "--v=4"]
+          # Triggers NSA-K8s-13 (HostPath)
+          volumes:
+            - name: backup-storage
+              hostPath:
+                path: /backups
+                type: Directory
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vulnerable-daemonset
+  namespace: vulnerable-apps
+spec:
+  selector:
+    matchLabels:
+      app: vulnerable-daemonset
+  template:
+    metadata:
+      labels:
+        app: vulnerable-daemonset
+    spec:
+      # Triggers K8S-HOST-NET, K8S-HOST-PID, K8S-HOST-IPC
+      hostNetwork: true
+      hostPID: true
+      hostIPC: true
+      # Triggers K8S-PSS-06
+      shareProcessNamespace: true
+      automountServiceAccountToken: true
+      containers:
+        - name: agent
+          image: monitoring-agent:1.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            runAsNonRoot: false
+            readOnlyRootFilesystem: false
+            allowPrivilegeEscalation: true
+            capabilities:
+              add: ["NET_ADMIN", "SYS_PTRACE", "NET_RAW"]
+          env:
+            - name: LICENSE_KEY
+              value: "license-abcdef123456"
+          args: ["--debug", "--v=5"]
+          ports:
+            - containerPort: 9090
+              hostPort: 9090  # Triggers CIS-5.2.3
+      volumes:
+        - name: host-logs
+          hostPath:
+            path: /var/log
+            type: Directory
